@@ -1,12 +1,10 @@
 // ==UserScript==
 // @name         Safari F12 面板（Eruda + 源码编辑）
 // @namespace    https://example.local/safari-f12-eruda
-// @version      4.4.5
+// @version      4.4.7
 // @description  右下角小扳手：点按开关 Eruda 面板，长按先选要改什么、点到文字位置才弹键盘
 // @match        *://*/*
 // @run-at       document-idle
-// @author       ZxlDragon
-// @license      MIT
 // @grant        none
 // ==/UserScript==
 
@@ -1008,27 +1006,64 @@
     togglePanel();
   }, true);
 
-  document.addEventListener('click', function (e) {
-    var inEditor = editor && editor.parentNode &&
-      editor.style.display !== 'none' && editor.contains(e.target);
+  // 面板/菜单开着时，点窗口外只用来关闭，绝不透传给网页：
+  // 不然点空白关窗口的同时会误触网页按钮、链接、视频控件。
+  function outsideUI(target) {
+    if (target === btn || btn.contains(target)) return false;
+    if (editor && editor.parentNode && editor.style.display !== 'none' &&
+        editor.contains(target)) return false;
+    var host = document.querySelector('#eruda');
+    if (host && (target === host || host.contains(target))) return false;
+    if (dragBar && dragBar.contains(target)) return false;
+    if (exitPill && (target === exitPill || exitPill.contains(target))) return false;
+    return true;
+  }
+  function windowOpen() {
+    var editorOpen = editor && editor.parentNode &&
+      editor.style.display !== 'none';
+    return editorOpen || shown;
+  }
+  function swallow(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+  }
+  // 等效于一层透明遮罩：窗口开着时窗口外的轻点归窗口管，
+  // 只负责关闭，永不落到网页链接/按钮上。
+  function closeFromOutside() {
     var menuMode = editor && editor.parentNode &&
       editor.style.display !== 'none' && editor.style.transform;
-    if (menuMode && !inEditor && e.target !== btn && !btn.contains(e.target)) {
-      closeEditor();
-      return;
-    }
+    if (menuMode) { closeEditor(); return; }
+    var editorOpen = editor && editor.parentNode &&
+      editor.style.display !== 'none';
+    if (editorOpen) return; // 编辑页点外只拦截不关闭，防丢改动
     if (shown && window.eruda) {
-      var host = document.querySelector('#eruda');
-      var inPanel = host && (e.target === host || host.contains(e.target));
-      var inBar = dragBar && dragBar.contains(e.target);
-      if (!inPanel && !inBar && e.target !== btn && !btn.contains(e.target)) {
-        shown = false;
-        window.eruda.hide();
-        clearInterval(zhTimer);
-        applyPanelHeight();
-        announce();
-      }
+      shown = false;
+      window.eruda.hide();
+      clearInterval(zhTimer);
+      applyPanelHeight();
+      announce();
     }
+  }
+  document.addEventListener('click', function (e) {
+    if (!windowOpen() || !outsideUI(e.target)) return;
+    swallow(e);
+    closeFromOutside();
+  }, true);
+  // 有些网页在 touchend 就触发动作，比 click 还早，一并拦下（仅轻点，滑动不拦）
+  var tapStart = null;
+  document.addEventListener('touchstart', function (e) {
+    if (!windowOpen() || !outsideUI(e.target)) { tapStart = null; return; }
+    var t = e.changedTouches[0];
+    tapStart = { x: t.clientX, y: t.clientY, time: Date.now() };
+  }, true);
+  document.addEventListener('touchend', function (e) {
+    if (!tapStart || !windowOpen() || !outsideUI(e.target)) return;
+    var t = e.changedTouches[0];
+    var moved = Math.hypot(t.clientX - tapStart.x, t.clientY - tapStart.y);
+    var quick = Date.now() - tapStart.time < 500;
+    tapStart = null;
+    if (moved < 12 && quick) { swallow(e); closeFromOutside(); }
   }, true);
 
   document.addEventListener('touchstart', wake, { passive: true });
