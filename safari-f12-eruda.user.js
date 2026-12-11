@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari F12 面板（Eruda + 源码编辑）
 // @namespace    https://example.local/safari-f12-eruda
-// @version      4.4.7
+// @version      4.4.8
 // @description  右下角小扳手：点按开关 Eruda 面板，长按先选要改什么、点到文字位置才弹键盘
 // @match        *://*/*
 // @run-at       document-idle
@@ -1030,7 +1030,11 @@
   }
   // 等效于一层透明遮罩：窗口开着时窗口外的轻点归窗口管，
   // 只负责关闭，永不落到网页链接/按钮上。
+  var lastOutsideClose = 0;
   function closeFromOutside() {
+    var now = Date.now();
+    if (now - lastOutsideClose < 400) return;
+    lastOutsideClose = now;
     var menuMode = editor && editor.parentNode &&
       editor.style.display !== 'none' && editor.style.transform;
     if (menuMode) { closeEditor(); return; }
@@ -1050,6 +1054,36 @@
     swallow(e);
     closeFromOutside();
   }, true);
+  // 真透明遮罩层：窗口开着时铺满屏幕，盖在网页之上、窗口之下。
+  // 点它只关闭窗口，手指根本碰不到下面的网页链接/按钮/视频控件。
+  var overlay = document.createElement('div');
+  overlay.setAttribute('contenteditable', 'false');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;' +
+    'background:transparent;display:none;-webkit-tap-highlight-color:transparent;';
+  (document.body || document.documentElement).appendChild(overlay);
+  overlay.addEventListener('touchstart', function (e) {
+    e.preventDefault(); e.stopPropagation();
+  }, { passive: false });
+  overlay.addEventListener('touchend', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    closeFromOutside();
+  }, { passive: false });
+  overlay.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    closeFromOutside();
+  }, true);
+  setInterval(function () {
+    var want = windowOpen() ? 'block' : 'none';
+    if (overlay.style.display !== want) overlay.style.display = want;
+    var host = document.querySelector('#eruda');
+    if (host && host.style.zIndex !== '2147483647') {
+      host.style.position = 'relative';
+      host.style.zIndex = '2147483647';
+    }
+    if (want === 'block' && !overlay.parentNode) {
+      (document.body || document.documentElement).appendChild(overlay);
+    }
+  }, 150);
   // 有些网页在 touchend 就触发动作，比 click 还早，一并拦下（仅轻点，滑动不拦）
   var tapStart = null;
   document.addEventListener('touchstart', function (e) {
