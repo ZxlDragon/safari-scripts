@@ -59,6 +59,10 @@
 
 ![页面源码编辑](screenshots/f12-source.png)
 
+三件套的三个按钮长这样：
+
+![三个按钮](screenshots/buttons.png)
+
 ## 3. 强行桌面端
 
 `safari-desktop-mode.user.js`
