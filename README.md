@@ -37,6 +37,8 @@
 - 退出后进度不变
 - 桌面排版下按钮自动放大，保持可点
 
+![视频内全屏按钮](screenshots/fullscreen-video.png)
+
 ## 2. Safari F12 面板（Eruda + 源码编辑）
 
 `safari-f12-eruda.user.js`
