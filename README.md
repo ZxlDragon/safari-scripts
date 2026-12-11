@@ -53,6 +53,12 @@
 
 所有改动仅当前页面临时生效，刷新恢复。
 
+![F12 面板](screenshots/f12-panel.png)
+
+![长按编辑菜单](screenshots/f12-menu.png)
+
+![页面源码编辑](screenshots/f12-source.png)
+
 ## 3. 强行桌面端
 
 `safari-desktop-mode.user.js`
