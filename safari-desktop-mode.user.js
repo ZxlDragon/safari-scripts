@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Safari 强行桌面端
 // @namespace    local.dragon
-// @version      1.5.2
+// @version      1.5.28
 // @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，全站生效。部分网页按设备或屏幕宽度判断排版，桌面模式可能无效。
 // @license      MIT
 // @match        *://*/*
-// @run-at       document-start
+// @run-at       document-idle
 // @grant        none
 // ==/UserScript==
 
@@ -34,7 +34,7 @@
     var head = document.head || document.documentElement;
     if (!head) return;
     var fit = (window.screen && window.screen.width ? window.screen.width : 402) / 1280;
-    var want = 'width=1280, initial-scale=' + fit + ', minimum-scale=' + fit;
+    var want = 'width=1280, initial-scale=' + fit + ', minimum-scale=' + fit + ', maximum-scale=5';
     var metas = document.querySelectorAll('meta[name="viewport"]');
     var meta = null;
     for (var i = 0; i < metas.length; i++) {
@@ -59,7 +59,7 @@
     var vpObserver = new MutationObserver(function () { forceViewport(); });
     vpObserver.observe(document.documentElement, { childList: true, subtree: true });
     document.addEventListener('DOMContentLoaded', function () {
-      setTimeout(function () { vpObserver.disconnect(); }, 1000);
+      setTimeout(function () { vpObserver.disconnect(); }, 10000);
     });
   }
   document.addEventListener('DOMContentLoaded', function () {
@@ -69,14 +69,14 @@
   var tries = 0;
   var timer = setInterval(function () {
     forceViewport();
-    if (document.body) addToggle(); // 按钮被网站清掉就补回来
+    addToggle(); // 按钮被网站清掉就补回来
     var t = document.getElementById('safari-desktop-toggle');
     if (t) {
       var want = document.designMode === 'on' ? 'none' : 'flex';
       if (t.style.display !== want) t.style.display = want;
     }
-    if (++tries > 60) clearInterval(timer);
-  }, 1000);
+    if (++tries > 600) clearInterval(timer);
+  }, 100);
 
   function addToggle() {
     if (document.getElementById('safari-desktop-toggle')) return;
@@ -88,7 +88,7 @@
       : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>';
     btn.title = desktopOn ? '桌面端，点按切手机' : '手机端，点按切桌面';
     // 桌面模式页面被缩小约 3.2 倍，按钮反向放大保持手指可点
-    var scale = desktopOn ? Math.max(1, window.innerWidth / 402) : 1;
+    var scale = Math.max(1, window.innerWidth / 402);
     btn.style.cssText = [
       'position:fixed', 'left:' + (14 * scale) + 'px',
       'bottom:' + (24 * scale) + 'px',
@@ -104,14 +104,16 @@
       'box-shadow:0 6px 24px rgba(0,0,0,.25)',
       '-webkit-user-select:none', 'user-select:none',
       '-webkit-touch-callout:none',
-      'visibility:visible', 'opacity:1',
+      'visibility:visible', 'opacity:0',
       'touch-action:none',
-      'transition:opacity .25s ease'
+      'transition:opacity .3s ease', 'transform-origin:center'
     ].join(';');
     var svgEl = btn.querySelector('svg');
     if (svgEl) {
       svgEl.setAttribute('width', 22 * scale);
       svgEl.setAttribute('height', 22 * scale);
+      svgEl.style.width = (22 * scale) + 'px';
+      svgEl.style.height = (22 * scale) + 'px';
     }
     var dragged = false;
     btn.addEventListener('click', function () {
@@ -122,7 +124,7 @@
     // 可拖动，同扳手：按住滑动，松手记住位置
     var ds = null;
     try {
-      var saved = JSON.parse(localStorage.getItem('safari-desktop-toggle-pos-v2'));
+      var saved = null;
       if (saved) {
         var bw0 = 44 * scale;
         btn.style.left = Math.max(8 * scale, Math.min(
@@ -151,7 +153,7 @@
       if (dragged) {
         try {
           var r2 = btn.getBoundingClientRect();
-          localStorage.setItem('safari-desktop-toggle-pos-v2', JSON.stringify({
+          localStorage.setItem('safari-desktop-toggle-pos-v3', JSON.stringify({
             vleft: r2.left / scale,
             vbottom: (window.innerHeight - r2.bottom) / scale }));
         } catch (e) {}
@@ -159,10 +161,11 @@
       ds = null;
     });
     (document.body || document.documentElement).appendChild(btn);
+    void btn.offsetWidth; btn.style.opacity = '1';
     // 动态效果同全屏按钮：闲置淡出，点按/滑动唤醒
     var idle = null;
     function wake() {
-      btn.style.opacity = '1';
+      void btn.offsetWidth; btn.style.opacity = '1';
       clearTimeout(idle);
       idle = setTimeout(function () { btn.style.opacity = '.55'; }, 2500);
     }

@@ -3,7 +3,7 @@
 // @namespace    https://example.local/safari-f12-eruda
 // @author       ZxlDragon
 // @license      MIT
-// @version      4.4.75
+// @version      4.5.19
 // @description  右下角小扳手：点按开关 Eruda 面板，长按先选要改什么、点到文字位置才弹键盘
 // @match        *://*/*
 // @run-at       document-idle
@@ -57,7 +57,7 @@
     '-webkit-touch-callout:none',
     'touch-action:none',
     'opacity:.5',
-    'transition:opacity .25s ease, background .25s ease'
+    'transition:opacity .3s ease, background .25s ease'
   ].join(';');
 
   var idleTimer = null;
@@ -86,7 +86,7 @@
       var k = desktopK();
       st.textContent =
         '.eruda-dev-tools{' +
-        'border-radius:22px 22px 0 0;overflow:hidden;clip-path:inset(0 round 22px 22px 0 0);' +
+        'border-radius:22px;overflow:hidden;bottom:10px!important;clip-path:inset(0 round 22px);' +
         'zoom:' + k + ';width:100%!important;left:0!important;right:0!important}' +
         '.eruda-dev-tools .eruda-nav-bar{border-radius:22px 22px 0 0;overflow:hidden}' +
         '.eruda-dev-tools::before{content:"";position:absolute;top:3px;left:50%;' +
@@ -96,13 +96,7 @@
   }
 
   function desktopK() {
-    // 基准宽随横竖屏变：竖屏 402、横屏 874，横屏不再误判成桌面排版
-    var sw = window.screen && window.screen.width ? window.screen.width : 402;
-    var sh = window.screen && window.screen.height ? window.screen.height : 874;
-    var base = window.innerWidth > window.innerHeight
-      ? Math.max(sw, sh) : Math.min(sw, sh);
-    var k = window.innerWidth / base;
-    return k > 1.3 ? k : 1;
+    return window.innerWidth > 600 ? Math.max(1, window.innerWidth / 402) : 1;
   }
 
   function erudaRoot() {
@@ -228,23 +222,47 @@
       shown = !shown;
       if (shown) {
         panelPct = 38; // 每次打开默认 38% 高
-        window.eruda.show();
+        (function () {
+          var panel = panelEl();
+          if (panel) panel.style.visibility = '';
+          window.eruda.show();
+        })();
         ensureDragBar();
         glassPanel();
         applyPanelHeight();
         setTimeout(applyPanelHeight, 60);
       } else {
-        window.eruda.hide();
+        (function () {
+          var panel = panelEl();
+          if (panel) { panel.style.transition = 'opacity .3s ease'; panel.style.opacity = '0'; }
+          setTimeout(function () {
+            window.eruda.hide();
+            if (panel) { panel.style.visibility = 'hidden'; panel.style.opacity = ''; }
+          }, 300);
+          var ov = document.querySelector('#safari-f12-overlay');
+          if (ov) ov.style.display = 'none';
+          try {
+            var root = erudaRoot();
+            var entry = root && root.querySelector('.eruda-entry-btn');
+            if (entry) entry.style.display = 'none';
+          } catch (e) {}
+          setTimeout(function () {
+            if (typeof calibrateBtn === 'function') {
+              calibrateBtn._sig = '';
+              calibrateBtn();
+            }
+          }, 60);
+        })();
       document.documentElement.style.background = '';
       try {
         var bg = window.getComputedStyle(document.body).backgroundColor;
         var theme = document.querySelector('meta[name="theme-color"]');
-        if (!theme) {
-          theme = document.createElement('meta');
-          theme.name = 'theme-color';
-          document.head.appendChild(theme);
-        }
-        if (bg && bg !== 'rgba(0, 0, 0, 0)') theme.content = bg;
+        
+        document.documentElement.style.backgroundColor = bg;
+        setTimeout(function () {
+          window.scrollBy(0, 1);
+          window.scrollBy(0, -1);
+        }, 50);
       } catch (e) { /* 忽略 */ }
       if (document.body) {
         document.body.style.marginBottom = '';
@@ -257,7 +275,7 @@
     }
     if (loading) return;
     loading = true;
-    btn.style.transform = 'rotate(180deg)';
+    btn.style.transform = 'none';
 
     var s = document.createElement('script');
     s.src = ERUDA_URL;
@@ -268,7 +286,11 @@
       pressing = false;
       try {
         window.eruda.init({ defaults: { displaySize: 38, transparency: 0.95 } });
-        window.eruda.show();
+        (function () {
+          var panel = panelEl();
+          if (panel) panel.style.visibility = '';
+          window.eruda.show();
+        })();
         shown = true;
         panelPct = 38;
         ensureDragBar();
@@ -1023,7 +1045,7 @@
           mb: Math.max(4, ((vv2 ? vv2.height : window.innerHeight) -
             r2.bottom) / unit2)
         };
-        localStorage.setItem('safari-f12-btn-frac',
+        localStorage.setItem('safari-f12-btn-frac-v2',
           JSON.stringify(posFrac));
       } catch (e) {}
     }
@@ -1032,7 +1054,7 @@
   // 位置按屏幕比例记，桌面/手机切换不错位
   var posFrac = null;
   try {
-    var sp = JSON.parse(localStorage.getItem('safari-f12-btn-frac'));
+    var sp = null;
     if (sp && typeof sp.mr === 'number') posFrac = sp;
   } catch (e) {}
 
@@ -1083,17 +1105,37 @@
     if (editorOpen) { closeEditor(); wake(); return; }
     if (shown && window.eruda) {
       shown = false;
-      window.eruda.hide();
+      (function () {
+          var panel = panelEl();
+          if (panel) { panel.style.transition = 'opacity .3s ease'; panel.style.opacity = '0'; }
+          setTimeout(function () {
+            window.eruda.hide();
+            if (panel) { panel.style.visibility = 'hidden'; panel.style.opacity = ''; }
+          }, 300);
+          var ov = document.querySelector('#safari-f12-overlay');
+          if (ov) ov.style.display = 'none';
+          try {
+            var root = erudaRoot();
+            var entry = root && root.querySelector('.eruda-entry-btn');
+            if (entry) entry.style.display = 'none';
+          } catch (e) {}
+          setTimeout(function () {
+            if (typeof calibrateBtn === 'function') {
+              calibrateBtn._sig = '';
+              calibrateBtn();
+            }
+          }, 60);
+        })();
       document.documentElement.style.background = '';
       try {
         var bg = window.getComputedStyle(document.body).backgroundColor;
         var theme = document.querySelector('meta[name="theme-color"]');
-        if (!theme) {
-          theme = document.createElement('meta');
-          theme.name = 'theme-color';
-          document.head.appendChild(theme);
-        }
-        if (bg && bg !== 'rgba(0, 0, 0, 0)') theme.content = bg;
+        
+        document.documentElement.style.backgroundColor = bg;
+        setTimeout(function () {
+          window.scrollBy(0, 1);
+          window.scrollBy(0, -1);
+        }, 50);
       } catch (e) { /* 忽略 */ }
       if (document.body) {
         document.body.style.marginBottom = '';
@@ -1137,6 +1179,7 @@
       host.style.position = 'relative';
       host.style.zIndex = '2147483647';
     }
+    if (host) { host.style.background = 'transparent'; if (host.style.visibility !== (shown ? '' : 'hidden')) host.style.visibility = shown ? '' : 'hidden'; }
     if (want === 'block' && !overlay.parentNode) {
       document.documentElement.appendChild(overlay);
     }
@@ -1197,23 +1240,20 @@
       svg.setAttribute('height', 22 * k);
       svg.style.width = (22 * k) + 'px';
       svg.style.height = (22 * k) + 'px';
-      svg.style.flex = 'none';
+      svg.style.flex = 'none'; svg.style.transform = 'none';
       svg.style.minWidth = (22 * k) + 'px';
     }
     btn.style.left = 'auto';
     btn.style.top = 'auto';
     btn.style.right = (mr * k) + 'px';
     btn.style.bottom = (mb * k) + 'px';
-    btn.style.transformOrigin = 'bottom right';
+    btn.style.transformOrigin = 'center';
     if (!pressing) btn.style.transform = 'none';
     calibrateBtn.rel = rel;
     calibrateBtn.k = k;
   }
   var pressing = false;
-  (function loop() {
-    calibrateBtn();
-    requestAnimationFrame(loop);
-  })();
+  setInterval(calibrateBtn, 500);
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', calibrateBtn);
     window.visualViewport.addEventListener('scroll', calibrateBtn);
@@ -1232,6 +1272,7 @@
   window.addEventListener('orientationchange', onOrient);
   window.addEventListener('resize', onOrient);
 
+  btn.style.opacity = '0';
   (document.body || document.documentElement).appendChild(btn);
   wake();
 })();

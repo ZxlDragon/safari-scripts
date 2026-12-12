@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari 视频真全屏
 // @namespace    https://example.local/safari-video-fullscreen
-// @version      2.4.8
+// @version      2.4.14
 // @description  在 iPhone Safari 里给网页视频内右上角加一个可拖动的小毛玻璃按钮，点一下进入 iOS 原生全屏播放器（没有地址栏和导航栏）
 // @match        *://*/*
 // @run-at       document-idle
@@ -56,13 +56,14 @@
     var v = pickVideo();
     if (!v) return;
     // iPhone Safari 只有 video 元素能进系统全屏，必须在点击手势里同步调用
-    if (btn) {
-      btn.style.transition = 'opacity .3s ease';
-      btn.style.opacity = '0';
-      setTimeout(function () {
-        if (btn) btn.style.display = 'none';
-      }, 310);
-    }
+    var entered = false;
+    v.addEventListener('webkitbeginfullscreen', function () {
+      entered = true;
+      if (btn) btn.style.display = 'none';
+    }, { once: true });
+    setTimeout(function () {
+      if (!entered && btn) { btn.style.display = 'flex'; btn.style.opacity = '1'; wake(); }
+    }, 1000);
     v.addEventListener('webkitendfullscreen', function () {
       setTimeout(function () {
         if (!btn) return;
@@ -266,7 +267,7 @@
       'opacity:0',
       'transform:scale(0.92)',
       'transform-origin:top right',
-      'transition:opacity .25s ease, transform .2s ease'
+      'transition:opacity .3s ease'
     ].join(';');
     makeDraggable();
     (document.body || document.documentElement).appendChild(btn);
