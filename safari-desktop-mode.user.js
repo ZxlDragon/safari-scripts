@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         强行桌面端
+// @name         Safari 强行桌面端
 // @namespace    local.dragon
-// @version      1.5.1
-// @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，全站生效。
+// @version      1.5.2
+// @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，全站生效。部分网页按设备或屏幕宽度判断排版，桌面模式可能无效。
 // @license      MIT
 // @match        *://*/*
 // @run-at       document-start
