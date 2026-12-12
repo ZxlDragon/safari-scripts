@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari 视频真全屏
 // @namespace    https://example.local/safari-video-fullscreen
-// @version      2.3.9
+// @version      2.4.8
 // @description  在 iPhone Safari 里给网页视频内右上角加一个可拖动的小毛玻璃按钮，点一下进入 iOS 原生全屏播放器（没有地址栏和导航栏）
 // @match        *://*/*
 // @run-at       document-idle
@@ -56,6 +56,25 @@
     var v = pickVideo();
     if (!v) return;
     // iPhone Safari 只有 video 元素能进系统全屏，必须在点击手势里同步调用
+    if (btn) {
+      btn.style.transition = 'opacity .3s ease';
+      btn.style.opacity = '0';
+      setTimeout(function () {
+        if (btn) btn.style.display = 'none';
+      }, 310);
+    }
+    v.addEventListener('webkitendfullscreen', function () {
+      setTimeout(function () {
+        if (!btn) return;
+        btn.style.opacity = '0';
+        btn.style.display = 'flex';
+        refresh();
+        requestAnimationFrame(function () {
+          btn.style.transition = 'opacity .3s ease';
+          btn.style.opacity = '1';
+        });
+      }, 300);
+    }, { once: true });
     if (typeof v.webkitEnterFullscreen === 'function') {
       v.webkitEnterFullscreen();
     } else if (typeof v.webkitEnterFullScreen === 'function') {
@@ -168,7 +187,7 @@
           placeAtAnchor(v);
           setTimeout(function () {
             btn.style.transition = 'opacity .25s ease, transform .15s ease';
-          }, 260);
+          }, 310);
         }
       }
       suppressClickUntil = Date.now() + 400; // 拖完松手别误触全屏
@@ -302,8 +321,23 @@
     localStorage.removeItem('safari-video-fullscreen-offset-v3');
   } catch (e) { /* 忽略 */ }
   refresh();
-  setInterval(refresh, 250);
-  new MutationObserver(function () { refresh(); })
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
+    document.addEventListener(ev, function () {
+      var fs = document.fullscreenElement ||
+        document.webkitFullscreenElement;
+      var b = document.getElementById('safari-fullscreen-btn');
+      if (b) b.style.display = fs ? 'none' : 'flex';
+      if (!fs) refresh();
+    });
+  });
+  var refreshQueued = false;
+  function refreshSoon() {
+    if (refreshQueued) return;
+    refreshQueued = true;
+    setTimeout(function () { refreshQueued = false; refresh(); }, 200);
+  }
+  setInterval(refresh, 1000);
+  new MutationObserver(refreshSoon)
     .observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('play', refresh, true);
   document.addEventListener('pause', refresh, true);

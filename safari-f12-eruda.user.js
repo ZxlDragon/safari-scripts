@@ -3,7 +3,7 @@
 // @namespace    https://example.local/safari-f12-eruda
 // @author       ZxlDragon
 // @license      MIT
-// @version      4.4.35
+// @version      4.4.75
 // @description  右下角小扳手：点按开关 Eruda 面板，长按先选要改什么、点到文字位置才弹键盘
 // @match        *://*/*
 // @run-at       document-idle
@@ -159,10 +159,7 @@
     dragBar.setAttribute('contenteditable', 'false');
     dragBar.setAttribute('aria-label', '拖动调整 F12 面板高度');
     var dk = desktopK();
-    dragBar.innerHTML =
-      '<div style="width:44px;height:5px' +
-      'px;border-radius:999px;' +
-      'background:#b9b9c0"></div>';
+    dragBar.innerHTML = '';
     dragBar.style.cssText = [
       'position:absolute',
       'top:0',
@@ -208,6 +205,16 @@
     var open = shown || editorOpen;
     document.documentElement.dataset.safariF12Open = open ? '1' : '';
     btn.style.display = open ? 'none' : 'flex';
+    if (!open && typeof calibrateBtn === 'function') {
+      calibrateBtn._sig = '';
+      calibrateBtn();
+    }
+    if (typeof overlay !== 'undefined' && overlay) {
+      overlay.style.display = open ? 'block' : 'none';
+      if (open && !overlay.parentNode) {
+        document.documentElement.appendChild(overlay);
+      }
+    }
     document.dispatchEvent(new CustomEvent('safari-f12-state',
       { detail: { open: open } }));
   }
@@ -228,6 +235,21 @@
         setTimeout(applyPanelHeight, 60);
       } else {
         window.eruda.hide();
+      document.documentElement.style.background = '';
+      try {
+        var bg = window.getComputedStyle(document.body).backgroundColor;
+        var theme = document.querySelector('meta[name="theme-color"]');
+        if (!theme) {
+          theme = document.createElement('meta');
+          theme.name = 'theme-color';
+          document.head.appendChild(theme);
+        }
+        if (bg && bg !== 'rgba(0, 0, 0, 0)') theme.content = bg;
+      } catch (e) { /* 忽略 */ }
+      if (document.body) {
+        document.body.style.marginBottom = '';
+        document.body.style.paddingBottom = '';
+      }
         applyPanelHeight();
       }
       announce();
@@ -382,6 +404,8 @@
     var CODE_FONT = 'ui-monospace,SFMono-Regular,Menlo,monospace';
     var gutter = document.createElement('div');
     gutter.style.cssText = [
+      'position:relative',
+      'z-index:2',
       'flex:none',
       'width:' + px(38) ,
       'padding:' + px(12) + ' ' + px(8) + ' ' + px(12) + ' 0',
@@ -399,15 +423,19 @@
     ].join(';');
 
     var stack = document.createElement('div');
-    stack.style.cssText = 'position:relative;flex:1;min-width:0';
+    stack.style.cssText = 'position:relative;flex:1;min-width:0;overflow:hidden';
 
     var hl = document.createElement('pre');
     hl.setAttribute('aria-hidden', 'true');
     hl.style.cssText = [
       'position:absolute',
-      'inset:0',
+      'top:0',
+      'left:0',
+      'min-width:100%',
+      'width:max-content',
+      'min-height:100%',
       'margin:0',
-      'padding:' + px(12) ,
+      'padding:' + px(12) + ' 40vw ' + px(12) + ' ' + px(12) ,
       'box-sizing:border-box',
       'font-family:' + CODE_FONT,
       'font-size:' + px(12.5) ,
@@ -434,7 +462,7 @@
       'outline:none',
       'resize:none',
       'background:transparent',
-      'padding:' + px(12) ,
+      'padding:' + px(12) + ' 40vw ' + px(12) + ' ' + px(12) ,
       'font-family:' + CODE_FONT,
       'font-size:' + px(12.5) ,
       'line-height:1.55',
@@ -442,6 +470,7 @@
       'caret-color:#fff',
       'white-space:pre',
       'overflow:auto',
+      'touch-action:pan-x pan-y',
       '-webkit-user-select:text',
       'user-select:text'
     ].join(';');
@@ -468,15 +497,21 @@
           .replace(/(&lt;!DOCTYPE[^&]*&gt;)/gi,
             '<span style="color:#82aaff">$1</span>');
       } else {
-        out = out
-          .replace(/(\/\/[^\n]*)/g,
-            '<span style="color:#637777;font-style:italic">$1</span>')
-          .replace(/('[^'\n]*'|"[^"\n]*")/g,
-            '<span style="color:#ecc48d">$1</span>')
-          .replace(/\b(var|let|const|function|return|if|else|for|while|new|typeof|document|window|console)\b/g,
-            '<span style="color:#c792ea">$1</span>')
-          .replace(/\b(\d+(\.\d+)?)\b/g,
-            '<span style="color:#f78c6c">$1</span>');
+        out = out.split('\n').map(function (line) {
+          var idx = line.indexOf('//');
+          var codePart = idx >= 0 ? line.slice(0, idx) : line;
+          var commentPart = idx >= 0 ? line.slice(idx) : '';
+          codePart = codePart
+            .replace(/('[^'\n]*'|"[^"\n]*")/g,
+              '<span style="color:#ecc48d">$1</span>')
+            .replace(/\b(var|let|const|function|return|if|else|for|while|new|typeof|document|window|console)\b/g,
+              '<span style="color:#c792ea">$1</span>');
+          if (commentPart) {
+            commentPart = '<span style="color:#637777;font-style:italic">' +
+              commentPart + '</span>';
+          }
+          return codePart + commentPart;
+        }).join('\n');
       }
       return out + '\n';
     }
@@ -489,13 +524,13 @@
       syncScroll();
     }
     function syncScroll() {
-      hl.scrollTop = area.scrollTop;
-      hl.scrollLeft = area.scrollLeft;
+      hl.style.transform = 'translate(' + (-area.scrollLeft) + 'px,' +
+        (-area.scrollTop) + 'px)';
       gutter.scrollTop = area.scrollTop;
     }
     var codeFontSize = 12.5 * K;
     function applyCodeFont() {
-      codeFontSize = Math.min(20 * K, Math.max(9 * K, codeFontSize));
+      codeFontSize = Math.min(20 * K, Math.max(6 * K, codeFontSize));
       [gutter, hl, area].forEach(function (el) {
         el.style.fontSize = codeFontSize + 'px';
       });
@@ -572,6 +607,7 @@
       wrap.style.margin = '0 auto';
       wrap.style.overflowY = 'auto';
       fadeIn(menu);
+      wrap.style.transition = 'top .3s ease, height .3s ease';
     }
     function showEdit(mode) {
       editorMode = mode;
@@ -602,18 +638,25 @@
         if (erudaHost) erudaHost.remove();
         // 按特征兜底：带 contenteditable=false 的顶层元素多为脚本界面
         Array.prototype.forEach.call(
-          clone.querySelectorAll('body > [contenteditable="false"]'),
+          clone.querySelectorAll('body > [contenteditable="false"], html > [contenteditable="false"], #safari-f12-overlay'),
           function (el) { el.remove(); });
         area.value = '<!DOCTYPE html>\n' + clone.outerHTML;
         status.textContent = '上下滑找到要改的地方，点到字母位置键盘才会弹出来。改完点「应用」。';
       } else {
         title.textContent = '运行 JS';
-        area.value = "document.body.style.background = 'pink'";
+        area.value = '// 在这里写 JavaScript，点「应用」执行\n' +
+          '// 改完只对当前页面生效，刷新就恢复\n' +
+          '//\n' +
+          '// 例子（删掉前面的 // 就能用）：\n' +
+          "// document.title = '新标题';\n" +
+          "// document.body.style.background = 'pink';\n" +
+          "// alert('你好');";
         status.textContent = '点进输入框写 JavaScript，点「应用」执行。';
       }
       area.scrollTop = 0;
       area.scrollLeft = 0;
       renderCode();
+      wrap.style.transition = 'top .3s ease, height .3s ease';
       fadeIn(editView);
       // 不自动聚焦：键盘等他自己点到文字位置再弹
     }
@@ -630,6 +673,8 @@
       try {
         if (editorMode === 'js') {
           var result = (0, eval)(area.value);
+          closeEditor();
+          showToast('已执行，刷新后恢复');
           status.textContent = '已执行' +
             (result !== undefined ? '，返回值：' + String(result) : '。');
         } else {
@@ -665,6 +710,8 @@
           document.documentElement.appendChild(btn);
           if (editor && editor.parentNode) document.documentElement.appendChild(editor);
           status.textContent = '已应用。刷新页面恢复原样。';
+          closeEditor();
+          showToast('已应用，刷新后恢复');
         }
       } catch (e) {
         status.textContent = '出错了：' + e.message;
@@ -674,6 +721,20 @@
     wrap.appendChild(title);
     wrap.appendChild(menu);
     wrap.appendChild(editView);
+    wrap.querySelectorAll('button').forEach(function (b) {
+      var origBg = b.style.background;
+      b.style.transition = 'transform .18s cubic-bezier(.34,1.56,.64,1), background .18s ease';
+      b.addEventListener('touchstart', function () {
+        b.style.transform = 'scale(.94)';
+        b.style.background = 'rgba(255,255,255,.32)';
+      }, { passive: true });
+      ['touchend', 'touchcancel'].forEach(function (ev) {
+        b.addEventListener(ev, function () {
+          b.style.transform = '';
+          b.style.background = origBg;
+        }, { passive: true });
+      });
+    });
     return { wrap: wrap, area: area, showMenu: showMenu };
   }
 
@@ -789,6 +850,8 @@
       editor.style.top = (12 * K2) + 'px';
       editor.style.bottom = 'auto';
       editor.style.height = (window.innerHeight - 102 * K2) + 'px';
+      editor.style.padding = (16 * K2) + 'px';
+      editor.style.boxSizing = 'border-box';
       return;
     }
     editor.style.top = (vv.offsetTop + 12 * desktopK()) + 'px';
@@ -851,6 +914,30 @@
     fitEditor();
   }
 
+  function showToast(text) {
+    var toast = document.createElement('div');
+    toast.textContent = text;
+    toast.style.cssText = 'position:fixed;left:50%;top:50%;' +
+      'transform:translate(-50%,-50%);z-index:2147483647;' +
+      'padding:14px 26px;border-radius:999px;color:#fff;' +
+      'font:600 16px -apple-system,system-ui,sans-serif;' +
+      'background:rgba(32,32,38,.55);border:0.5px solid rgba(255,255,255,.35);' +
+      '-webkit-backdrop-filter:blur(28px) saturate(180%);' +
+      'backdrop-filter:blur(28px) saturate(180%);pointer-events:none;';
+    document.documentElement.appendChild(toast);
+    if (toast.animate) {
+      toast.animate(
+        [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.9)' },
+         { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: .25 },
+         { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: .75 },
+         { opacity: 0, transform: 'translate(-50%,-50%) scale(.94)' }],
+        { duration: 2500, easing: 'ease-out' }).onfinish = function () {
+          toast.remove();
+        };
+    } else {
+      setTimeout(function () { toast.remove(); }, 2500);
+    }
+  }
   var closingEditor = false;
   function closeEditor() {
     if (editor && editor.style.display !== 'none' && !closingEditor &&
@@ -880,12 +967,12 @@
 
   btn.addEventListener('touchstart', function () {
     wake();
-    pressing = true; btn.style.transform = 'scale(' + (0.86 / (calibrateBtn.rel || 1)) + ')'; // 按下去液态玻璃式收缩
+    pressing = true; btn.style.transform = 'scale(' + (0.94 / (calibrateBtn.rel || 1)) + ')'; // 按下去液态玻璃式收缩
     btn.style.background = 'rgba(255,255,255,.32)';
     longPressed = false;
     pressTimer = setTimeout(function () {
       longPressed = true;
-      btn.style.transform = 'scale(' + (1.14 / (calibrateBtn.rel || 1)) + ')';
+      btn.style.transform = 'scale(' + (1.05 / (calibrateBtn.rel || 1)) + ')';
       setTimeout(function () { btn.style.transform = ''; }, 180);
       openEditor();
     }, 550);
@@ -993,10 +1080,25 @@
     if (menuMode) { closeEditor(); wake(); return; }
     var editorOpen = editor && editor.parentNode &&
       editor.style.display !== 'none';
-    if (editorOpen) return; // 编辑页点外只拦截不关闭，防丢改动
+    if (editorOpen) { closeEditor(); wake(); return; }
     if (shown && window.eruda) {
       shown = false;
       window.eruda.hide();
+      document.documentElement.style.background = '';
+      try {
+        var bg = window.getComputedStyle(document.body).backgroundColor;
+        var theme = document.querySelector('meta[name="theme-color"]');
+        if (!theme) {
+          theme = document.createElement('meta');
+          theme.name = 'theme-color';
+          document.head.appendChild(theme);
+        }
+        if (bg && bg !== 'rgba(0, 0, 0, 0)') theme.content = bg;
+      } catch (e) { /* 忽略 */ }
+      if (document.body) {
+        document.body.style.marginBottom = '';
+        document.body.style.paddingBottom = '';
+      }
       applyPanelHeight();
       announce();
       calibrateBtn._sig = '';
@@ -1011,10 +1113,11 @@
   // 真透明遮罩层：窗口开着时铺满屏幕，盖在网页之上、窗口之下。
   // 点它只关闭窗口，手指根本碰不到下面的网页链接/按钮/视频控件。
   var overlay = document.createElement('div');
+  overlay.id = 'safari-f12-overlay';
   overlay.setAttribute('contenteditable', 'false');
   overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483645;' +
     'background:transparent;display:none;-webkit-tap-highlight-color:transparent;';
-  (document.body || document.documentElement).appendChild(overlay);
+  document.documentElement.appendChild(overlay);
   overlay.addEventListener('touchstart', function (e) {
     e.preventDefault(); e.stopPropagation();
   }, { passive: false });
@@ -1035,9 +1138,9 @@
       host.style.zIndex = '2147483647';
     }
     if (want === 'block' && !overlay.parentNode) {
-      (document.body || document.documentElement).appendChild(overlay);
+      document.documentElement.appendChild(overlay);
     }
-  }, 150);
+  }, 500);
   // 有些网页在 touchend 就触发动作，比 click 还早，一并拦下（仅轻点，滑动不拦）
   var tapStart = null;
   document.addEventListener('touchstart', function (e) {

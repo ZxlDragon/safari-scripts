@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         强行桌面端
 // @namespace    local.dragon
-// @version      1.4.9
+// @version      1.5.1
 // @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，全站生效。
 // @license      MIT
 // @match        *://*/*
@@ -75,8 +75,8 @@
       var want = document.designMode === 'on' ? 'none' : 'flex';
       if (t.style.display !== want) t.style.display = want;
     }
-    if (++tries > 200) clearInterval(timer);
-  }, 500);
+    if (++tries > 60) clearInterval(timer);
+  }, 1000);
 
   function addToggle() {
     if (document.getElementById('safari-desktop-toggle')) return;
