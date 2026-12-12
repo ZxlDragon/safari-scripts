@@ -1,8 +1,9 @@
 // ==UserScript==
 // @name         强行桌面端
 // @namespace    local.dragon
-// @version      1.4.8
-// @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，仅对 pomo.mom 生效。
+// @version      1.4.9
+// @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，全站生效。
+// @license      MIT
 // @match        *://*/*
 // @run-at       document-start
 // @grant        none
