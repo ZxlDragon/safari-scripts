@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Safari 视频真全屏
 // @namespace    https://example.local/safari-video-fullscreen
-// @version      2.3.4
+// @version      2.3.9
 // @description  在 iPhone Safari 里给网页视频内右上角加一个可拖动的小毛玻璃按钮，点一下进入 iOS 原生全屏播放器（没有地址栏和导航栏）
 // @match        *://*/*
 // @run-at       document-idle
@@ -13,8 +13,9 @@
 (function () {
   'use strict';
 
-  if (window.__safariVideoFullscreenInstalled) return;
-  window.__safariVideoFullscreenInstalled = true;
+  if (window.__safariVideoFullscreenV235) return;
+  window.__safariVideoFullscreenV235 = true;
+  window.__safariVideoFullscreenInstalled = true; // 挡住之后才运行的旧版
 
   var btn = null;
   var visible = false;
@@ -90,15 +91,22 @@
   function anchorPos(video) {
     var r = video.getBoundingClientRect();
     var sz = btnSize();
+    var m = 8 * desktopK();
     return {
-      left: r.right + window.scrollX - sz.w - 8,
-      top: r.top + window.scrollY + 8
+      left: r.right + window.scrollX - sz.w - m,
+      top: r.top + window.scrollY + m
     };
   }
 
   function placeAtAnchor(video) {
     var a = anchorPos(video);
-    applyPos(a.left + offset.x, a.top + offset.y);
+    var r = video.getBoundingClientRect();
+    var sz = btnSize();
+    var minLeft = r.left + window.scrollX + 4;
+    var maxLeft = r.right + window.scrollX - sz.w - 4;
+    var left = a.left + offset.x;
+    if (maxLeft >= minLeft) left = Math.min(Math.max(minLeft, left), maxLeft);
+    applyPos(left, a.top + offset.y);
   }
 
 
@@ -126,15 +134,14 @@
       startTop = r.top + window.scrollY;
       moved = false;
       btn.style.transition = 'opacity .25s ease, transform .15s ease';
-      btn.style.transform = 'scale(' + (0.96 * desktopK()) + ')';
+      btn.style.transform = 'scale(0.96)';
       wake();
     }, { passive: true });
 
-    btn.addEventListener('touchmove', function (e) {
-      var t = e.touches[0];
-      var dx = t.clientX - startX;
-      var dy = t.clientY - startY;
-      if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+    btn.addEventListener('pointermove', function (e) {
+      var dx = e.clientX - startX;
+      var dy = e.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 8) return;
       moved = true;
       dragging = true;
       e.preventDefault(); // 拖按钮时别滚页面
@@ -142,7 +149,7 @@
     }, { passive: false });
 
     btn.addEventListener('touchend', function () {
-      btn.style.transform = 'scale(' + desktopK() + ')';
+      btn.style.transform = 'scale(1)';
       dragging = false;
       if (!moved) return;
       // 记住相对视频右下角的偏移，之后滚动时按钮跟着视频走
@@ -178,18 +185,30 @@
 
   function desktopK() {
     // 桌面排版页面被整体缩小，按钮反向放大回手指可点大小
-    var k = window.innerWidth / 402;
+    var sw = window.screen && window.screen.width ? window.screen.width : 402;
+    var sh = window.screen && window.screen.height ? window.screen.height : 874;
+    var baseW = window.innerWidth > window.innerHeight
+      ? Math.max(sw, sh) : Math.min(sw, sh);
+    var k = window.innerWidth / baseW;
     return k > 1.3 ? k : 1;
   }
 
+  function removeForeignButtons() {
+    var all = document.querySelectorAll('#safari-fullscreen-btn');
+    for (var i = 0; i < all.length; i++) {
+      if (all[i] !== btn) all[i].remove();
+    }
+  }
+
   function ensureButton() {
+    removeForeignButtons();
     if (btn && document.documentElement.contains(btn)) return btn;
     btn = document.createElement('button');
     btn.id = 'safari-fullscreen-btn';
     btn.type = 'button';
     btn.setAttribute('aria-label', '进入原生全屏播放，可拖动');
     btn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" ' +
+      '<svg width="' + (14 * desktopK()) + '" height="' + (14 * desktopK()) + '" viewBox="0 0 24 24" fill="none" ' +
       'stroke="currentColor" stroke-width="2.4" stroke-linecap="round" ' +
       'stroke-linejoin="round" style="display:block">' +
       '<path d="M8 3H5a2 2 0 0 0-2 2v3"/>' +
@@ -201,13 +220,13 @@
       'position:absolute',
       'left:-999px',
       'top:-999px',
-      'z-index:' + (desktopK() > 1 ? '9999' : '100') + ',',
+      'z-index:999999',
       'display:none',
       'align-items:center',
       'justify-content:center',
-      'gap:5px',
-      'width:72px',
-      'height:34px',
+      'gap:' + (5 * desktopK()) + 'px',
+      'width:' + (72 * desktopK()) + 'px',
+      'height:' + (34 * desktopK()) + 'px',
       'padding:0',
       'border:0.5px solid rgba(255,255,255,.38)',
       'border-radius:999px',
@@ -216,14 +235,17 @@
       'backdrop-filter:blur(14px) saturate(160%)',
       'box-shadow:0 6px 20px rgba(0,0,0,.28), inset 0 0.5px 0 rgba(255,255,255,.35)',
       'color:#fff',
-      'font-size:13px',
+      'font-size:' + (13 * desktopK()) + 'px',
       'font-weight:500',
       'letter-spacing:.04em',
       'line-height:1',
       '-webkit-tap-highlight-color:transparent',
       'touch-action:none',
+      'white-space:nowrap',
+      'box-sizing:border-box',
+      'overflow:visible',
       'opacity:0',
-      'transform:scale(' + (0.92 * desktopK()) + ')',
+      'transform:scale(0.92)',
       'transform-origin:top right',
       'transition:opacity .25s ease, transform .2s ease'
     ].join(';');
@@ -241,23 +263,35 @@
       placeAtAnchor(v);
       requestAnimationFrame(function () {
         b.style.opacity = '1';
-        b.style.transform = 'scale(' + desktopK() + ')';
+        b.style.transform = 'scale(1)';
         wake();
       });
     } else if (!v && visible) {
       visible = false;
       b.style.opacity = '0';
-      b.style.transform = 'scale(' + (0.92 * desktopK()) + ')';
+      b.style.transform = 'scale(0.92)';
       setTimeout(function () {
         if (!visible) b.style.display = 'none';
       }, 220);
     } else if (v && visible && !dragging) {
+      // 桌面视口后生效时校准真实大小（同扳手，不用 transform 放大）
+      var k = desktopK();
+      var w = (72 * k) + 'px';
+      if (b.style.width !== w) {
+        b.style.width = w;
+        b.style.height = (34 * k) + 'px';
+        b.style.fontSize = (13 * k) + 'px';
+        b.style.gap = (5 * k) + 'px';
+        var svg = b.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('width', 14 * k);
+          svg.setAttribute('height', 14 * k);
+        }
+      }
       placeAtAnchor(v);
-      // 桌面视口后生效时持续校准大小与层级
-      b.style.transform = 'scale(' + desktopK() + ')';
-      b.style.zIndex = desktopK() > 1 ? '9999' : '100';
-      b.style.background = 'rgba(28,28,30,' +
-        (desktopK() > 1 ? '.85' : '.52') + ')';
+      if (b.style.zIndex !== '999999') b.style.zIndex = '999999';
+      var bg = 'rgba(28,28,30,' + (desktopK() > 1 ? '.85' : '.52') + ')';
+      if (b.style.background !== bg) b.style.background = bg;
     }
   }
 
@@ -268,7 +302,7 @@
     localStorage.removeItem('safari-video-fullscreen-offset-v3');
   } catch (e) { /* 忽略 */ }
   refresh();
-  setInterval(refresh, 600);
+  setInterval(refresh, 250);
   new MutationObserver(function () { refresh(); })
     .observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('play', refresh, true);

@@ -1,12 +1,10 @@
 // ==UserScript==
 // @name         强行桌面端
 // @namespace    local.dragon
-// @version      1.4.0
-// @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，全站生效。
+// @version      1.4.8
+// @description  左下角按钮切换桌面/手机排版。桌面模式按 1280 宽排版并伪装桌面标识，仅对 pomo.mom 生效。
 // @match        *://*/*
 // @run-at       document-start
-// @author       ZxlDragon
-// @license      MIT
 // @grant        none
 // ==/UserScript==
 
@@ -34,16 +32,35 @@
     if (!desktopOn) return;
     var head = document.head || document.documentElement;
     if (!head) return;
-    var meta = head.querySelector('meta[name="viewport"]');
+    var fit = (window.screen && window.screen.width ? window.screen.width : 402) / 1280;
+    var want = 'width=1280, initial-scale=' + fit + ', minimum-scale=' + fit;
+    var metas = document.querySelectorAll('meta[name="viewport"]');
+    var meta = null;
+    for (var i = 0; i < metas.length; i++) {
+      if (!meta) meta = metas[i];
+      else metas[i].remove();
+    }
     if (!meta) {
       meta = document.createElement('meta');
       meta.name = 'viewport';
-      head.appendChild(meta);
+      head.insertBefore(meta, head.firstChild);
+    } else if (document.head && meta.parentNode !== document.head) {
+      document.head.insertBefore(meta, document.head.firstChild);
     }
-    meta.setAttribute('content', 'width=1280');
+    if (meta.getAttribute('content') !== want) {
+      meta.setAttribute('content', want);
+    }
   }
 
   forceViewport();
+  if (desktopOn && window.MutationObserver) {
+    // Safari 只在解析时认 initial-scale，网站的 viewport 一出现就立刻改掉
+    var vpObserver = new MutationObserver(function () { forceViewport(); });
+    vpObserver.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', function () {
+      setTimeout(function () { vpObserver.disconnect(); }, 1000);
+    });
+  }
   document.addEventListener('DOMContentLoaded', function () {
     forceViewport();
     addToggle();
@@ -53,7 +70,10 @@
     forceViewport();
     if (document.body) addToggle(); // 按钮被网站清掉就补回来
     var t = document.getElementById('safari-desktop-toggle');
-    if (t) t.style.display = document.designMode === 'on' ? 'none' : 'flex';
+    if (t) {
+      var want = document.designMode === 'on' ? 'none' : 'flex';
+      if (t.style.display !== want) t.style.display = want;
+    }
     if (++tries > 200) clearInterval(timer);
   }, 500);
 
@@ -69,24 +89,29 @@
     // 桌面模式页面被缩小约 3.2 倍，按钮反向放大保持手指可点
     var scale = desktopOn ? Math.max(1, window.innerWidth / 402) : 1;
     btn.style.cssText = [
-      'position:fixed', 'left:14px',
-      'bottom:calc(24px + env(safe-area-inset-bottom))',
-      'z-index:2147483646', 'width:44px', 'height:44px', 'padding:0',
+      'position:fixed', 'left:' + (14 * scale) + 'px',
+      'bottom:' + (24 * scale) + 'px',
+      'z-index:999999', 'width:' + (44 * scale) + 'px',
+      'height:' + (44 * scale) + 'px', 'padding:0',
       'border-radius:50%', 'display:flex', 'align-items:center',
       'justify-content:center',
       'border:1px solid rgba(255,255,255,.45)',
       'background:rgba(28,28,30,.55)',
       '-webkit-backdrop-filter:blur(24px) saturate(1.6)',
       'backdrop-filter:blur(24px) saturate(1.6)',
-      'color:#fff', 'font-size:20px', 'font-weight:600',
+      'color:#fff', 'font-size:' + (20 * scale) + 'px', 'font-weight:600',
       'box-shadow:0 6px 24px rgba(0,0,0,.25)',
       '-webkit-user-select:none', 'user-select:none',
       '-webkit-touch-callout:none',
-      'transform:scale(' + scale + ')',
-      'transform-origin:bottom left',
       'visibility:visible', 'opacity:1',
+      'touch-action:none',
       'transition:opacity .25s ease'
     ].join(';');
+    var svgEl = btn.querySelector('svg');
+    if (svgEl) {
+      svgEl.setAttribute('width', 22 * scale);
+      svgEl.setAttribute('height', 22 * scale);
+    }
     var dragged = false;
     btn.addEventListener('click', function () {
       if (dragged) { dragged = false; return; }
@@ -96,8 +121,14 @@
     // 可拖动，同扳手：按住滑动，松手记住位置
     var ds = null;
     try {
-      var saved = JSON.parse(localStorage.getItem('safari-desktop-toggle-pos'));
-      if (saved) { btn.style.left = saved.left + 'px'; btn.style.bottom = saved.bottom + 'px'; }
+      var saved = JSON.parse(localStorage.getItem('safari-desktop-toggle-pos-v2'));
+      if (saved) {
+        var bw0 = 44 * scale;
+        btn.style.left = Math.max(8 * scale, Math.min(
+          window.innerWidth - bw0 - 8 * scale, saved.vleft * scale)) + 'px';
+        btn.style.bottom = Math.max(8 * scale, Math.min(
+          window.innerHeight - bw0 - 8 * scale, saved.vbottom * scale)) + 'px';
+      }
     } catch (e) {}
     btn.addEventListener('touchstart', function (e) {
       var t = e.touches[0], r = btn.getBoundingClientRect();
@@ -119,8 +150,9 @@
       if (dragged) {
         try {
           var r2 = btn.getBoundingClientRect();
-          localStorage.setItem('safari-desktop-toggle-pos', JSON.stringify({
-            left: r2.left, bottom: window.innerHeight - r2.bottom }));
+          localStorage.setItem('safari-desktop-toggle-pos-v2', JSON.stringify({
+            vleft: r2.left / scale,
+            vbottom: (window.innerHeight - r2.bottom) / scale }));
         } catch (e) {}
       }
       ds = null;
